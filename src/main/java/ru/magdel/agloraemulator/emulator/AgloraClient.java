@@ -13,10 +13,17 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 public class AgloraClient implements TrackPointListener {
+    private static final String CONNECTED_DEVICE_ID = "PCEmulator";
+    private static final int CONNECTED_DEVICE_BATTERY = 77;
+    private static final long DEVICE_INFO_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(3);
+    private static final double DEVICE_LATITUDE_OFFSET = Math.toDegrees(300.0 / 6_371_000.0);
 
+    private final DeviceTrackPoint trackStartPoint;
     private volatile DeviceTrackPoint lastTrackPoint;
     private final Runnable daemon;
     private Thread thrd;
@@ -24,7 +31,8 @@ public class AgloraClient implements TrackPointListener {
 
     public AgloraClient(final String comPort, final String deviceId,
                         final JLabel jStatus,
-                        JCheckBox cbCompact) {
+                        JCheckBox cbCompact, DeviceTrackPoint trackStartPoint) {
+        this.trackStartPoint = trackStartPoint;
         daemon = new Runnable() {
 
             public void run() {
@@ -43,11 +51,6 @@ public class AgloraClient implements TrackPointListener {
                         }
                         var port = portOpt.get();
 
-                        SwingUtilities.invokeLater(() -> jStatus.setText("Wait for trackpoint..."));
-                        while (lastTrackPoint == null) {
-                            Thread.sleep(300);
-                        }
-
                         while (!stopped) {
                             Thread.sleep(1000);
                             SwingUtilities.invokeLater(() -> jStatus.setText("Connecting..."));
@@ -56,26 +59,11 @@ public class AgloraClient implements TrackPointListener {
                                 if (!port.openPort()) {
                                     throw new IOException("Not opened port");
                                 }
-                                OutputStream os = port.getOutputStream();
-                                SwingUtilities.invokeLater(() -> jStatus.setText("Connected"));
-                                boolean firstSent = false;
-                                DeviceTrackPoint lastSentPoint = lastTrackPoint;
-                                for (; ; ) {
-                                    DeviceTrackPoint pointToSend = lastSentPoint;
-                                    while (pointToSend == lastTrackPoint) {
-                                        Thread.sleep(100);
-                                    }
-                                    pointToSend = lastTrackPoint;
-                                    String data = createAgloraString(pointToSend, deviceId, cbCompact.isSelected());
-                                    System.out.print(data);
-                                    os.write(data.getBytes(StandardCharsets.US_ASCII));
-                                    os.flush();
-                                    lastSentPoint = pointToSend;
-                                    Thread.sleep(100);
-                                    if (!firstSent) {
-                                        SwingUtilities.invokeLater(() -> jStatus.setText("Sending..."));
-                                        firstSent = true;
-                                    }
+                                try (OutputStream os = port.getOutputStream()) {
+                                    SwingUtilities.invokeLater(() -> jStatus.setText("Connected"));
+                                    sendUpdates(os, deviceId, jStatus, cbCompact);
+                                } finally {
+                                    port.closePort();
                                 }
 
                             } catch (IOException ee) {
@@ -95,6 +83,53 @@ public class AgloraClient implements TrackPointListener {
         };
     }
 
+    private void sendUpdates(OutputStream os, String deviceId, JLabel jStatus, JCheckBox cbCompact)
+            throws IOException, InterruptedException {
+        DeviceTrackPoint lastSentPoint = lastTrackPoint;
+        long lastDeviceInfoTime = System.nanoTime();
+        boolean sending = false;
+        while (!stopped) {
+            long now = System.nanoTime();
+            boolean sendDeviceInfo = now - lastDeviceInfoTime >= DEVICE_INFO_INTERVAL_NANOS;
+            if (sendDeviceInfo) {
+                sendLine(os, createDeviceInfoString(trackStartPoint, Instant.now()));
+                lastDeviceInfoTime = now;
+            }
+
+            DeviceTrackPoint point = lastTrackPoint;
+            boolean sendPoint = point != null && point != lastSentPoint;
+            if (sendPoint) {
+                sendLine(os, createAgloraString(point, deviceId, cbCompact.isSelected()));
+                lastSentPoint = point;
+            }
+
+            if (!sending && (sendDeviceInfo || sendPoint)) {
+                SwingUtilities.invokeLater(() -> jStatus.setText("Sending..."));
+                sending = true;
+            }
+            Thread.sleep(100);
+        }
+    }
+
+    private static void sendLine(OutputStream os, String data) throws IOException {
+        System.out.print(data);
+        os.write(data.getBytes(StandardCharsets.US_ASCII));
+        os.flush();
+    }
+
+    static String createDeviceInfoString(DeviceTrackPoint trackStartPoint, Instant fixTime) {
+        double latitude = trackStartPoint.getLat() + DEVICE_LATITUDE_OFFSET;
+        double longitude = trackStartPoint.getLon();
+        if (latitude > 90.0) {
+            latitude = 180.0 - latitude;
+            longitude += longitude < 0.0 ? 180.0 : -180.0;
+        }
+
+        return String.format(Locale.ROOT, "AGLoRaM&ver=2.0&dn=%s&db=%d&a=%.6f&o=%.6f&t=%s\r\n",
+                CONNECTED_DEVICE_ID, CONNECTED_DEVICE_BATTERY, latitude, longitude,
+                fixTime.truncatedTo(ChronoUnit.SECONDS));
+    }
+
     static String createAgloraString(DeviceTrackPoint pointToSend, String deviceId, boolean compactProtocolVersion) {
         if (compactProtocolVersion) {
             String data = "AGLoRaN&ver=2.0";
@@ -104,8 +139,8 @@ public class AgloraClient implements TrackPointListener {
             data += "&s=" + MapUtil.speedRound1(pointToSend.getSpd());
             data += "&h=" + pointToSend.getAlt();
             data += "&c=" + ((int) pointToSend.getCrs());
-            data += "&dn=PCEmulator";
-            data += "&db=77";
+            data += "&dn=" + CONNECTED_DEVICE_ID;
+            data += "&db=" + CONNECTED_DEVICE_BATTERY;
             data += "&b=33";
             data += "&t=" + DateTimeFormatter.ISO_DATE_TIME.format(
                     Instant.ofEpochMilli(pointToSend.getTime()).atOffset(ZoneOffset.UTC)

@@ -130,6 +130,10 @@ public class DeviceTrack {
         listeners.add(listener);
     }
 
+    public DeviceTrackPoint getStartPoint() {
+        return track.getFirst();
+    }
+
     public void unregisterListener(TrackPointListener listener) {
         listeners.remove(listener);
     }
