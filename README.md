@@ -4,7 +4,9 @@
 [![Hits-of-Code](https://hitsofcode.com/github/magdel/agloraemulator?branch=main&label=Hits-of-Code)](https://hitsofcode.com/github/magdel/agloraemulator/view?branch=main&label=Hits-of-Code)
 
 Emulator sends serial data as would AGLoRa device do to BLE.
-Data sending is every second as recorded in source track [raw NMEA 0183](src/main/resources/data/round1.txt)
+Remote tracker positions are replayed from the [recorded NMEA track](src/main/resources/data/round1.txt).
+The connected device (`PCEmulator`) sends an `AGLoRaM` status message every 30 seconds in either remote tracker protocol mode.
+Its simulated GPS position stays 300 metres north of the first point in the recorded track.
 
 See Full project (C++, PlatformIO): https://github.com/Udj13/AGLoRa-full/
 
@@ -12,11 +14,15 @@ Mobile client (Dart, Flutter): https://github.com/Udj13/AGLoRa-client-flutter
 
 ## Usage
 
-To start application correctly you need IntelliJ IDEA CE.
-**Running build from gradle will not work because
-of limited support for GUI Designer by Jetbrains and they not gonna improve it (https://youtrack.jetbrains.com/issue/IDEA-223518).**
+The project builds with JDK 25 and the Gradle 9.9.4 wrapper.
 
-**Run application in IDE** and specify device id and COM port write data to.
+In IntelliJ IDEA, open the project as a Gradle project. Set **Gradle JVM** to JDK 25
+under **Settings → Build, Execution, Deployment → Build Tools → Gradle**, then run
+**application → run** from the Gradle tool window. For terminal use, set `JAVA_HOME`
+to JDK 25 and run `./gradlew run` (`.\gradlew.bat run` on Windows). The Gradle run
+task supplies the native-access flag used by the serial-port library.
+
+Enter the device ID and COM port, then click **Start**.
 
 ![Sample running view](docs/images/img.png)
 

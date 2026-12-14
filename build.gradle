@@ -8,14 +8,16 @@ group = "ru.magdel.agloraemulator"
 
 application {
     mainClass = 'ru.magdel.agloraemulator.DeviceForm'
+    applicationDefaultJvmArgs = ['--enable-native-access=ALL-UNNAMED']
 }
 
 compileJava.options.encoding = "UTF-8"
 compileTestJava.options.encoding = "UTF-8"
 
 java {
-    sourceCompatibility = '17'
-
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
 }
 
 configurations {
@@ -35,9 +37,9 @@ dependencies {
     implementation "com.fazecast:jSerialComm:[2.0.0,3.0.0)"
     testImplementation "org.junit.jupiter:junit-jupiter-api:5.8.1"
     testRuntimeOnly "org.junit.jupiter:junit-jupiter-engine:5.8.1"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.8.1"
 }
 
 tasks.named('test') {
-    //useTestNG()
     useJUnitPlatform()
 }
