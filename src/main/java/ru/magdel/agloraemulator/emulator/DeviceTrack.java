@@ -10,18 +10,21 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 import java.util.TimeZone;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 
 public class DeviceTrack {
+    private static final int SECOND_DEVICE_POINT_OFFSET = 60;
+    private static final int THIRD_DEVICE_POINT_OFFSET = 200;
 
     private final List<DeviceTrackPoint> track = new ArrayList<>();
     private final Calendar calendar;
     private final long startTime;
     private final Runnable daemon;
     private Thread thrd;
-    private final List<TrackPointListener> listeners = new ArrayList<>();
+    private final List<TrackPointListener> listeners = new CopyOnWriteArrayList<>();
 
     public DeviceTrack(InputStream nmeaInputStream) {
         calendar = Calendar.getInstance(TimeZone.getTimeZone("GMT"));
@@ -72,8 +75,12 @@ public class DeviceTrack {
                                 Thread.sleep(100);
                             }
                             DeviceTrackPoint sendPoint = point.toTime(point.getTime() + timeDiff);
+                            DeviceTrackPoint secondPoint = track.get((i + SECOND_DEVICE_POINT_OFFSET) % track.size())
+                                    .toTime(sendPoint.getTime());
+                            DeviceTrackPoint thirdPoint = track.get((i + THIRD_DEVICE_POINT_OFFSET) % track.size())
+                                    .toTime(sendPoint.getTime());
                             for (TrackPointListener listener : listeners) {
-                                listener.positionUpdate(sendPoint);
+                                listener.positionUpdate(sendPoint, secondPoint, thirdPoint);
                             }
                             Thread.sleep(50);
                         }

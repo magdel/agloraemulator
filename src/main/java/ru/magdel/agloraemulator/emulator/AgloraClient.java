@@ -19,15 +19,20 @@ import java.util.concurrent.TimeUnit;
 
 public class AgloraClient implements TrackPointListener {
     private static final String CONNECTED_DEVICE_ID = "PCEmulator";
+    private static final String SECOND_DEVICE_ID = "PB9GLX23001";
+    private static final String THIRD_DEVICE_ID = "PB9GLX23003";
     private static final int CONNECTED_DEVICE_BATTERY = 77;
     private static final long DEVICE_INFO_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(3);
     private static final double DEVICE_LATITUDE_OFFSET = Math.toDegrees(300.0 / 6_371_000.0);
 
     private final DeviceTrackPoint trackStartPoint;
-    private volatile DeviceTrackPoint lastTrackPoint;
+    private volatile TrackUpdate lastTrackUpdate;
     private final Runnable daemon;
     private Thread thrd;
     private volatile boolean stopped;
+
+    private record TrackUpdate(DeviceTrackPoint firstPoint, DeviceTrackPoint secondPoint, DeviceTrackPoint thirdPoint) {
+    }
 
     public AgloraClient(final String comPort, final String deviceId,
                         final JLabel jStatus,
@@ -85,7 +90,7 @@ public class AgloraClient implements TrackPointListener {
 
     private void sendUpdates(OutputStream os, String deviceId, JLabel jStatus, JCheckBox cbCompact)
             throws IOException, InterruptedException {
-        DeviceTrackPoint lastSentPoint = lastTrackPoint;
+        TrackUpdate lastSentUpdate = lastTrackUpdate;
         long lastDeviceInfoTime = System.nanoTime();
         boolean sending = false;
         while (!stopped) {
@@ -96,11 +101,18 @@ public class AgloraClient implements TrackPointListener {
                 lastDeviceInfoTime = now;
             }
 
-            DeviceTrackPoint point = lastTrackPoint;
-            boolean sendPoint = point != null && point != lastSentPoint;
+            TrackUpdate update = lastTrackUpdate;
+            boolean sendPoint = update != null && update != lastSentUpdate;
             if (sendPoint) {
-                sendLine(os, createAgloraString(point, deviceId, cbCompact.isSelected()));
-                lastSentPoint = point;
+                boolean compact = cbCompact.isSelected();
+                sendLine(os, createAgloraString(update.firstPoint(), deviceId, compact));
+                if (update.secondPoint() != null) {
+                    sendLine(os, createAgloraString(update.secondPoint(), SECOND_DEVICE_ID, compact));
+                }
+                if (update.thirdPoint() != null) {
+                    sendLine(os, createAgloraString(update.thirdPoint(), THIRD_DEVICE_ID, compact));
+                }
+                lastSentUpdate = update;
             }
 
             if (!sending && (sendDeviceInfo || sendPoint)) {
@@ -166,8 +178,19 @@ public class AgloraClient implements TrackPointListener {
         return data;
     }
 
+    @Override
     public void positionUpdate(DeviceTrackPoint trackPoint) {
-        lastTrackPoint = trackPoint;
+        positionUpdate(trackPoint, null);
+    }
+
+    @Override
+    public void positionUpdate(DeviceTrackPoint trackPoint, DeviceTrackPoint secondPoint) {
+        positionUpdate(trackPoint, secondPoint, null);
+    }
+
+    @Override
+    public void positionUpdate(DeviceTrackPoint trackPoint, DeviceTrackPoint secondPoint, DeviceTrackPoint thirdPoint) {
+        lastTrackUpdate = trackPoint == null ? null : new TrackUpdate(trackPoint, secondPoint, thirdPoint);
     }
 
     public void start() {
