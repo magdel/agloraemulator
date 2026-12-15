@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit;
 
 public class AgloraClient implements TrackPointListener {
     private static final String CONNECTED_DEVICE_ID = "PCEmulator";
-    private static final String SECOND_DEVICE_ID = "PB9GLX23001";
+    private static final String SECOND_DEVICE_ID = "PB9GLX23002";
     private static final String THIRD_DEVICE_ID = "PB9GLX23003";
     private static final int CONNECTED_DEVICE_BATTERY = 77;
     private static final long DEVICE_INFO_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(3);
