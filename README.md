@@ -5,7 +5,10 @@
 
 Emulator sends serial data as would AGLoRa device do to BLE.
 Remote tracker positions are replayed from the [recorded NMEA track](src/main/resources/data/round1.txt).
-The connected device (`PCEmulator`) sends an `AGLoRaM` status message every 30 seconds in either remote tracker protocol mode.
+Each replay update sends positions for three trackers in the selected protocol mode.
+`PB9GLX23001` is 60 track points ahead of the configured tracker, and `PB9GLX23003` is 200 points ahead.
+Both offsets wrap to the start at the end of the track.
+The connected device (`PCEmulator`) sends an `AGLoRaM` status message every 3 seconds in either remote tracker protocol mode.
 Its simulated GPS position stays 300 metres north of the first point in the recorded track.
 
 See Full project (C++, PlatformIO): https://github.com/Udj13/AGLoRa-full/
